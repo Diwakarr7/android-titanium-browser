@@ -195,4 +195,29 @@ if (content::WebContents::HasLiveWebContentsForBrowserContext(profile)) { return
 sed -i 's/|| mSupportedProfileType == SupportedProfileType.REGULAR) {/|| mSupportedProfileType == SupportedProfileType.REGULAR || mSupportedProfileType == SupportedProfileType.MIXED) {/' chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
 sed -i 's/|| mSupportedProfileType == SupportedProfileType.OFF_THE_RECORD) {/|| mSupportedProfileType == SupportedProfileType.OFF_THE_RECORD || mSupportedProfileType == SupportedProfileType.MIXED) {/' chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
 
+
+# Experimental native Android profiles: keep opt-in via chrome://flags.
+# Fail the build if upstream removes the feature rather than silently shipping
+# a browser without the requested capability.
+if ! grep -q '"android-multiprofile"' chrome/browser/about_flags.cc; then
+    echo "Titanium: upstream Android multi-profile flag missing in Chromium $VERSION" >&2
+    exit 1
+fi
+if ! python3 - <<'PY_MULTIPROFILE'
+import json
+from pathlib import Path
+# Chromium flag metadata permits comments; edit the matching object only.
+import re
+p = Path("chrome/browser/flag-metadata.json")
+text = p.read_text()
+pattern = r'("name"\s*:\s*"android-multiprofile"[^}]*?"expiry_milestone"\s*:\s*)-?\d+'
+text, count = re.subn(pattern, r'\g<1>-1', text)
+if count != 1:
+    raise SystemExit("Titanium: expected exactly one multi-profile flag metadata entry")
+p.write_text(text)
+PY_MULTIPROFILE
+then
+    exit 1
+fi
+
 export PATCHED=1
